@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.local
+.env.development
+.env.production
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+
+# node / expo
+node_modules/
+.expo/
+dist/
+web-build/
+.expo-shared/
+
+# netlify
+.netlify/
+
+# os / editor
+.DS_Store
+*.log
+*.pem
