@@ -1,0 +1,23 @@
+# Render Blueprint for the Ritual API.
+# Free web service, 512 MB RAM. Apply from the Render Dashboard with this repo.
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: ritual-api
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: APP_ENV
+        value: production
