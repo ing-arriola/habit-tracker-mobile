@@ -1,0 +1,15 @@
+# Vercel runs app/main.py as a Python function. Migrations run elsewhere.
+.env
+.env.*
+!.env.example
+tests/
+Dockerfile
+.dockerignore
+entrypoint.sh
+alembic/
+alembic.ini
+requirements-dev.txt
+pytest.ini
+__pycache__/
+*.pyc
+dev.db
