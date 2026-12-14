@@ -3,7 +3,7 @@
 [build]
   base = "app"
   command = """
-test -n "$EXPO_PUBLIC_API_URL" || { echo "Set EXPO_PUBLIC_API_URL to your Render service URL before deploying."; exit 1; }
+test -n "$EXPO_PUBLIC_API_URL" || { echo "Set EXPO_PUBLIC_API_URL to your API URL (for example the Vercel deployment) before deploying."; exit 1; }
 npm ci && npx expo export -p web
 """
   publish = "dist"

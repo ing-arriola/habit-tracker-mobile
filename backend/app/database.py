@@ -1,3 +1,4 @@
+import os
 from collections.abc import Generator
 
 from sqlalchemy import event
@@ -25,6 +26,25 @@ def make_engine(url: str):
 
         return engine
 
+    connect_args: dict = {"connect_timeout": 15}
+    if "-pooler." in normalized:
+        # Neon's pooler runs PgBouncer in transaction mode. Server-side
+        # prepared statements do not survive across pooled transactions.
+        connect_args["prepare_threshold"] = None
+
+    if os.getenv("VERCEL"):
+        # Vercel Functions: instances freeze between requests and can be
+        # reused (Fluid compute). Keep at most one idle connection per
+        # instance, check it before use, and let Neon's pooler do the rest.
+        return create_engine(
+            normalized,
+            pool_pre_ping=True,
+            pool_size=1,
+            max_overflow=4,
+            pool_recycle=60,
+            connect_args=connect_args,
+        )
+
     # A free Render web service has 512 MB. Keep the pool tiny and recycle
     # connections so a sleeping Neon compute does not leave them stale.
     return create_engine(
@@ -33,9 +53,8 @@ def make_engine(url: str):
         pool_size=2,
         max_overflow=0,
         pool_recycle=300,
-        connect_args={"connect_timeout": 15},
+        connect_args=connect_args,
     )
-
 
 engine = make_engine(get_settings().database_url)
 

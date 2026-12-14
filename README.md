@@ -33,12 +33,14 @@ flowchart LR
     Phone[Expo Go or an EAS build]
     Web[Netlify static web build]
   end
-  Phone --> API[FastAPI on Render free web service]
+  Phone --> API[FastAPI on Vercel Functions]
   Web --> API
   API --> DB[(Neon Postgres)]
 ```
 
-Render's free web service sleeps after about 15 minutes without traffic, and Neon can pause its compute as well. The first request after that runs database migrations, then serves `/health`. The app keeps polling until that returns 200.
+The live API runs on Vercel's free Hobby plan as a Python function ([`backend/vercel.json`](backend/vercel.json)). Vercel detects the FastAPI app in `backend/app/main.py`, so a request after idle time answers in well under a second instead of waiting about a minute for a sleeping container. Neon can pause its compute, which adds a moment to the first query. Migrations are not run at cold start on Vercel; run `alembic upgrade head` against the direct Neon URL when the schema changes.
+
+The Docker image and [`render.yaml`](render.yaml) still work for Render or any container host. On Render's free plan the service sleeps after about 15 minutes, and the first request after that runs migrations before it serves `/health`. The app keeps polling until `/health` returns 200.
 
 The web build is a single-page Expo export. Netlify rewrites every path to `index.html`. The API container listens on `0.0.0.0:$PORT`, which Render injects. One Uvicorn worker and a two-connection database pool keep the process inside the 512 MB free instance.
 
@@ -50,10 +52,10 @@ Never commit `.env` files. Examples live in `backend/.env.example` and `app/.env
 
 | Variable | Where | What to set |
 | --- | --- | --- |
-| `DATABASE_URL` | Render, local API | Neon **direct** URL (`sslmode=require`, hostname without `-pooler`). Locally, `sqlite:///./dev.db` is enough. |
-| `SECRET_KEY` | Render, local API | JWT signing secret. Render generates it (`generateValue: true` in `render.yaml`). Locally, any long random string. |
-| `ALLOWED_ORIGINS` | Render, local API | Comma-separated browser origins. Include the Netlify URL. Native apps are not subject to CORS. |
-| `APP_ENV` | Render | `production`. The image refuses to boot in production with the default secret. |
+| `DATABASE_URL` | Vercel, Render, local API | On Vercel, the Neon **pooled** URL (hostname with `-pooler`, `sslmode=require`). On Render and for Alembic, the **direct** URL. Locally, `sqlite:///./dev.db` is enough. |
+| `SECRET_KEY` | Vercel, Render, local API | JWT signing secret. Render generates it (`generateValue: true` in `render.yaml`). Locally, any long random string. |
+| `ALLOWED_ORIGINS` | Vercel, Render, local API | Comma-separated browser origins. Include the Netlify URL. Native apps are not subject to CORS. |
+| `APP_ENV` | Vercel, Render | `production`. The image refuses to boot in production with the default secret. |
 | `PORT` | Render | Set by Render. The process binds to it. Do not hardcode it. |
 | `EXPO_PUBLIC_API_URL` | Netlify, local app, EAS | Public API origin, no trailing slash. Baked in at export time. |
 
@@ -109,7 +111,14 @@ Do these in order. Each host has a free tier.
 2. Copy the **direct** connection string (the host must not contain `-pooler`). Alembic and this single long-running container both want the direct URL.
 3. Confirm the URL includes `sslmode=require`. If it does not, the API adds it for `neon.tech` hosts.
 
-### 2. Render
+### 2. Vercel (live API)
+
+1. Import the GitHub repo in Vercel and set **Root Directory** to `backend`. The framework preset is FastAPI.
+2. Set `DATABASE_URL` (Neon pooled URL), `SECRET_KEY` (a long random string), `APP_ENV=production`, and `ALLOWED_ORIGINS` (the Netlify origin plus `http://localhost:8081,http://localhost:19006`).
+3. Keep Vercel Authentication off for production so the app can call the API.
+4. Deploy, then check `GET /health`.
+
+### 2b. Render (alternative)
 
 1. Push this repo to GitHub.
 2. In the Render Dashboard, create a Blueprint and point it at the repo. Render reads [`render.yaml`](render.yaml).
@@ -124,9 +133,9 @@ The first boot runs `alembic upgrade head` before Uvicorn starts. If Neon is pau
 ### 3. Netlify
 
 1. Import the GitHub repo. The build settings are in [`netlify.toml`](netlify.toml): base directory `app`, publish `dist`.
-2. Set `EXPO_PUBLIC_API_URL` to the Render URL, for example `https://ritual-api.onrender.com`. No trailing slash. This is a build-time variable, so change it and trigger a new deploy when the API URL changes.
-3. Add that Netlify origin to Render's `ALLOWED_ORIGINS` and redeploy the API if it was not included yet.
-4. Open the site. The first load shows **Waking the server** while Render and Neon start.
+2. Set `EXPO_PUBLIC_API_URL` to the API URL, for example `https://ritual-habits-api.vercel.app`. No trailing slash. This is a build-time variable, so change it and trigger a new deploy when the API URL changes.
+3. Add that Netlify origin to the API's `ALLOWED_ORIGINS` and redeploy the API if it was not included yet.
+4. Open the site. If the API is slow to answer (for example a sleeping Render service), the app shows **Waking the server** until `/health` returns 200.
 
 ### 4. Expo Go and EAS
 
@@ -137,7 +146,7 @@ cd app
 npx expo start
 ```
 
-Set `EXPO_PUBLIC_API_URL` to the Render URL if the phone should talk to the deployed API, or to your LAN IP for a local API.
+Set `EXPO_PUBLIC_API_URL` to the deployed API URL if the phone should talk to the deployed API, or to your LAN IP for a local API.
 
 An installable build with EAS, when you want one:
 
